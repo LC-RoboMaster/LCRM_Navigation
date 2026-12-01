@@ -71,6 +71,9 @@ def generate_launch_description():
     autostart = LaunchConfiguration("autostart")
     use_composition = LaunchConfiguration("use_composition")
     use_respawn = LaunchConfiguration("use_respawn")
+    continuous_relocalization = LaunchConfiguration("continuous_relocalization")
+    relocalization_interval = LaunchConfiguration("relocalization_interval")
+    max_iterations = LaunchConfiguration("max_iterations")
     rviz_config_file = LaunchConfiguration("rviz_config_file")
     use_robot_state_pub = LaunchConfiguration("use_robot_state_pub")
     robot_name = LaunchConfiguration("robot_name")
@@ -227,6 +230,9 @@ def generate_launch_description():
             "autostart": autostart,
             "use_composition": use_composition,
             "use_respawn": use_respawn,
+            "continuous_relocalization": continuous_relocalization,
+            "relocalization_interval": relocalization_interval,
+            "max_iterations": max_iterations,
         }.items(),
     )
 
@@ -249,6 +255,18 @@ def generate_launch_description():
     ld.add_action(declare_map_yaml_cmd)
     ld.add_action(declare_prior_pcd_file_cmd)
     ld.add_action(declare_use_sim_time_cmd)
+    ld.add_action(DeclareLaunchArgument(
+        "continuous_relocalization", default_value="",
+        description="true/false; empty: use params file",
+    ))
+    ld.add_action(DeclareLaunchArgument(
+        "relocalization_interval", default_value="",
+        description="Interval between relocalization attempts [s]; empty: use params file",
+    ))
+    ld.add_action(DeclareLaunchArgument(
+        "max_iterations", default_value="",
+        description="Maximum GICP iterations per relocalization attempt; empty: use params file",
+    ))
     ld.add_action(declare_params_file_cmd)
     ld.add_action(declare_autostart_cmd)
     ld.add_action(declare_use_composition_cmd)

@@ -154,6 +154,9 @@ small_gicp_relocalization:
     base_frame: "base_footprint"
     robot_base_frame: "gimbal_yaw"
     lidar_frame: "front_mid360"
+    continuous_relocalization: True
+    relocalization_interval: 1.5
+    max_iterations: 10
     # The prior_pcd_file does not need to be specified since it going to be set by defaults in launch.
     # prior_pcd_file: ""
 
@@ -615,3 +618,7 @@ passage_map:
   ros__parameters:
     use_sim_time: false
     passage_file: ""
+
+
+
+

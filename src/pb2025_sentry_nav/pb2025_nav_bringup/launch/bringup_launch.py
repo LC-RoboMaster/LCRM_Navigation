@@ -101,6 +101,9 @@ def generate_launch_description():
     use_composition = LaunchConfiguration("use_composition")
     use_respawn = LaunchConfiguration("use_respawn")
     log_level = LaunchConfiguration("log_level")
+    continuous_relocalization = LaunchConfiguration("continuous_relocalization")
+    relocalization_interval = LaunchConfiguration("relocalization_interval")
+    max_iterations = LaunchConfiguration("max_iterations")
 
     # Create our own temporary YAML files that include substitutions
     param_substitutions = {"use_sim_time": use_sim_time, "yaml_filename": map_yaml_file}
@@ -231,6 +234,9 @@ def generate_launch_description():
                     "use_respawn": use_respawn,
                     "container_name": "nav2_container",
                     "passage_file": passage_file,
+                    "continuous_relocalization": continuous_relocalization,
+                    "relocalization_interval": relocalization_interval,
+                    "max_iterations": max_iterations,
                 }.items(),
             ),
             IncludeLaunchDescription(
@@ -267,6 +273,18 @@ def generate_launch_description():
     ld.add_action(declare_map_yaml_cmd)
     ld.add_action(declare_prior_pcd_file_cmd)
     ld.add_action(declare_use_sim_time_cmd)
+    ld.add_action(DeclareLaunchArgument(
+        "continuous_relocalization", default_value="",
+        description="true/false; empty: use params file",
+    ))
+    ld.add_action(DeclareLaunchArgument(
+        "relocalization_interval", default_value="",
+        description="Interval between relocalization attempts [s]; empty: use params file",
+    ))
+    ld.add_action(DeclareLaunchArgument(
+        "max_iterations", default_value="",
+        description="Maximum GICP iterations per relocalization attempt; empty: use params file",
+    ))
     ld.add_action(declare_params_file_cmd)
     ld.add_action(declare_autostart_cmd)
     ld.add_action(declare_use_composition_cmd)

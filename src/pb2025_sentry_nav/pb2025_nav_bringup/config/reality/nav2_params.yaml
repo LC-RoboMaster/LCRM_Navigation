@@ -164,6 +164,13 @@ small_gicp_relocalization:
     base_frame: "base_footprint"
     robot_base_frame: "gimbal_yaw"
     lidar_frame: "front_mid360"
+    # 重定位模式：true 持续重定位，false 只定位一次后停止。
+    # 启动时也可用 continuous_relocalization:=... 覆盖；留空则使用本文件的值。
+    continuous_relocalization: true
+    # 重定位间隔 [s]，越大越省 CPU
+    relocalization_interval: 0.5
+    # GICP 迭代上限
+    max_iterations: 10
     # The prior_pcd_file does not need to be specified since it going to be set by defaults in launch.
     # prior_pcd_file: ""
 

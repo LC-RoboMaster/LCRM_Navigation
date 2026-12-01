@@ -58,6 +58,29 @@ yaw，会导致重定位后机器人相对地图“歪着”）；建图 launch 
 pgm/yaml，再 Ctrl-C 结束 launch；`pcd_map_saver` 会在退出时把 `scans.pcd` 写到同一目录，
 看到 `Saved ... points` 日志后再关闭终端。最后执行 `bash cp_map_data.sh`。
 
+### 重定位模式（small_gicp）
+
+优先读 `nav2_params.yaml` 的 `small_gicp_relocalization.ros__parameters`：
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `continuous_relocalization` | `true` | `true`：导航期间持续重定位，按间隔刷新 `map→odom`；`false`：首次收敛后停止（单次模式） |
+| `relocalization_interval` | `0.5` | 两次重定位的间隔 [s]；调大更省 CPU |
+| `max_iterations` | `10` | GICP 迭代上限；初值偏差大时可调大 |
+
+也可以在启动时覆盖（**留空则使用参数文件里的值**，不需要重新编译）：
+
+例如：
+
+```bash
+# 单次定位（旧的省 CPU 行为）
+bash rm_navigation_bringup.sh continuous_relocalization:=false
+# 持续定位，但 1.5 s 才做一次
+bash rm_navigation_bringup.sh relocalization_interval:=1.5
+```
+
+连续模式下每次都用上一次的结果做初值（warm start），收敛更快；单次模式等价于之前的旧行为。
+
 ## 子项目说明
 
 `src/` 下包含以下子包（本仓库由多个上游仓库整合而来，已移除各子仓库的 `.git` 元数据，统一纳入本仓库管理）：

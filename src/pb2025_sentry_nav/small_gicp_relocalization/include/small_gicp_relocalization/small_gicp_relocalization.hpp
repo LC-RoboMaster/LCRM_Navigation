@@ -65,8 +65,16 @@ private:
   rclcpp::Time last_scan_time_;
   Eigen::Isometry3d result_t_;
   Eigen::Isometry3d previous_result_t_;
-  //Only use GICP once
+
+  // true: 导航期间按 relocalization_interval 持续刷新 map->odom
+  // false: 首次收敛后停止（旧的单次模式）
+  bool continuous_relocalization_{true};
+  double relocalization_interval_{0.5};
+  int max_iterations_{10};
+
+  // 单次模式下表示“已经成功过”；连续模式下只用于日志计数
   bool relocalization_done_ = false;
+  size_t success_count_{0};
 
   pcl::PointCloud<pcl::PointXYZ>::Ptr global_map_;
   pcl::PointCloud<pcl::PointXYZ>::Ptr registered_scan_;
