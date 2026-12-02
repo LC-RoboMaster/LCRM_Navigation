@@ -407,7 +407,7 @@
     type="fixed">
     <origin
       xyz="0 0 0.047"
-      rpy="0 0 0" />
+      rpy="0 0 3.14159265358979" />
     <parent
       link="lidar_fixed_link" />
     <child
