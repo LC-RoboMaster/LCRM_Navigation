@@ -48,12 +48,20 @@ namespace lc_serial
         gimbal_fold_debug_sub_ = create_subscription<std_msgs::msg::Bool>(
             "/debug/gimbal_fold_cmd", 1, std::bind(&LcSerialTestNode::onGimbalFoldDebug, this, std::placeholders::_1));
 
+        auto qos = rclcpp::QoS(1).reliable().transient_local();
+        nav2_mode_request_sub_ = create_subscription<lc_passage_msgs::msg::DeformationCommand>(
+            "passage/deformation_command", qos, std::bind(&LcSerialTestNode::onNav2ModeRequest, this, std::placeholders::_1));
+
         //发布
         gimbal_feed_pub_ = create_publisher<auto_aim_interfaces::msg::GimbalFeed>(
             "/gimbal_feed", 10
         );
         joint_state_pub_ = create_publisher<sensor_msgs::msg::JointState>(
             "/joint_states", 10
+        );
+
+        nav2_mode_request_feedback_pub_ = create_publisher<lc_passage_msgs::msg::DeformationFeedback>(
+            "passage/deformation_feedback", rclcpp::QoS(10).reliable()
         );
 
         //串口对象
@@ -73,9 +81,7 @@ namespace lc_serial
             RCLCPP_ERROR(get_logger(), "Failed to open serial port at startup.Will retry in sendLoop().");
         }
 
-
         receive_thread_ = std::thread(&LcSerialTestNode::receiveLoop, this);
-
 
         //定时发送（100Hz）
         serial_timer_ = create_wall_timer(10ms, std::bind(&LcSerialTestNode::sendLoop, this));
@@ -193,6 +199,31 @@ namespace lc_serial
             gimbal_fold_cmd_ = static_cast<uint16_t>(GimbalFlodCmd::GIMBAL_DOWN);
             RCLCPP_INFO(this->get_logger(), "DEBUG:request GIMBAL FOLD");
         }
+    }
+
+    void LcSerialTestNode::onNav2ModeRequest(const lc_passage_msgs::msg::DeformationCommand::SharedPtr msg)
+    {
+        std::string request_mode = msg->mode;
+        auto request_id = msg->request_id;
+
+        lc_passage_msgs::msg::DeformationFeedback feedback_msg;
+        feedback_msg.header = msg->header;
+        feedback_msg.request_id = msg->request_id;
+        feedback_msg.mode = msg->mode;
+        feedback_msg.completed = true;
+        feedback_msg.fault = false;
+        feedback_msg.message = "";
+
+        if (request_mode == "folded")
+        {
+            gimbal_fold_cmd_ = static_cast<uint16_t>(GimbalFlodCmd::GIMBAL_DOWN);
+        }else if (request_mode == "normal")
+        {
+            gimbal_fold_cmd_ = static_cast<uint16_t>(GimbalFlodCmd::GIMBAL_UP);
+        }
+
+        nav2_mode_request_feedback_pub_->publish(feedback_msg);
+
     }
 
     //定时发送

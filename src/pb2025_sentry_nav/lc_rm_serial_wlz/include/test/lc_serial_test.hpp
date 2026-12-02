@@ -15,6 +15,9 @@
 #include <std_msgs/msg/bool.hpp>
 #include <auto_aim_interfaces/msg/gimbal_control.hpp>
 #include <auto_aim_interfaces/msg/gimbal_feed.hpp>
+//nav2折叠请求消息
+#include <lc_passage_msgs/msg/deformation_command.hpp>
+#include <lc_passage_msgs/msg/deformation_feedback.hpp>
 
 // serial_driver
 #include <serial_driver/serial_driver.hpp>
@@ -40,6 +43,8 @@ namespace lc_serial
             const auto_aim_interfaces::msg::GimbalControl::SharedPtr msg);
 
         void onGimbalFoldDebug(const std_msgs::msg::Bool::SharedPtr msg);
+
+        void onNav2ModeRequest(const lc_passage_msgs::msg::DeformationCommand::SharedPtr msg);
 
         // ---------------- 收发 ----------------
         void sendLoop();
@@ -80,6 +85,11 @@ namespace lc_serial
         rclcpp::Subscription<auto_aim_interfaces::msg::GimbalControl>::SharedPtr
         gimbal_control_sub_;
         rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr gimbal_fold_debug_sub_;
+        //导航折叠动作请求订阅
+        rclcpp::Subscription<lc_passage_msgs::msg::DeformationCommand>::SharedPtr nav2_mode_request_sub_;
+        //导航折叠动作请求执行反馈发布
+        rclcpp::Publisher<lc_passage_msgs::msg::DeformationFeedback>::SharedPtr nav2_mode_request_feedback_pub_;
+
         rclcpp::Publisher<auto_aim_interfaces::msg::GimbalFeed>::SharedPtr
         gimbal_feed_pub_;
         rclcpp::Publisher<sensor_msgs::msg::JointState>::SharedPtr joint_state_pub_;

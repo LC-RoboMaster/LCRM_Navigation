@@ -247,6 +247,7 @@ namespace pb_omni_pid_pursuit_controller
                 publish(out);
                 return out;
             }
+            //通道状态机更新
             auto out = execution_.tick(robot, speed, angular_speed, last_step_);
             publish(out);
             return out;
