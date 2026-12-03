@@ -121,7 +121,7 @@ namespace pb_omni_pid_pursuit_controller
     {
     public:
         double stop_tolerance = .04; //到路标点判断范围
-        double stopped_speed = .03; //实际速度低于此值认为停止
+        double stopped_speed = 1.0; //实际速度低于此值认为停止
         double action_timeout = 8.; //等待机器人动作执行完成超时时间
         double deceleration = .8;
 
@@ -297,7 +297,7 @@ namespace pb_omni_pid_pursuit_controller
                     return out_;
                 }
                 double hold = out_.phase == "WAIT_FOLD" ? t.fold_hold : plan_.traversals[group_end_].restore_hold;
-                if (speed > stopped_speed || std::abs(angular_speed) > .05)
+                if (speed > stopped_speed || std::abs(angular_speed) > 0.8)
                     stopped_since_ = now;
                 if (ack_ && now - std::max(stopped_since_, acknowledged_at_) >= hold)
                 {
