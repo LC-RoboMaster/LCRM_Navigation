@@ -36,7 +36,7 @@ namespace lc_serial
             "shoot_cmd", static_cast<int>(ShootCmd::OFF)));
 
         gimbal_fold_cmd_ = static_cast<uint16_t>(declare_parameter<int>(
-            "gimbal_fold_cmd", static_cast<int>(GimbalFlodCmd::GIMBAL_DOWN)));
+            "gimbal_fold_cmd", static_cast<int>(GimbalFlodCmd::GIMBAL_UP)));
 
         //订阅
         cmd_vel_sub_ = create_subscription<geometry_msgs::msg::Twist>(
@@ -269,9 +269,10 @@ namespace lc_serial
             {
                 gimbal_cmd_ = static_cast<uint16_t>(GimbalCmd::OFF);
                 shoot_cmd_ = static_cast<uint16_t>(ShootCmd::OFF);
-                gimbal_fold_cmd_ = static_cast<uint16_t>(GimbalFlodCmd::GIMBAL_DOWN);
             }
         }
+        gimbal_cmd_ = static_cast<uint16_t>(GimbalCmd::ENABLE);
+        shoot_cmd_ = static_cast<uint16_t>(ShootCmd::OFF);
 
         //加锁拷贝数据
         TxData local_data;
@@ -284,7 +285,7 @@ namespace lc_serial
             local_cmd_id |= (chassis_cmd_ << CHASSIS_CMD_OFFSET);
             local_cmd_id |= (gimbal_cmd_ << GIMBAL_CMD_OFFSET);
             local_cmd_id |= (shoot_cmd_ << SHOOT_CMD_OFFSET);
-            local_cmd_id |= (gimbal_fold_cmd_ << SHOOT_CMD_OFFSET);
+            local_cmd_id |= (gimbal_fold_cmd_ << GIMBAL_FOLD_CMD_OFFSET);
         }
 
         //打包
