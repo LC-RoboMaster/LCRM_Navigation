@@ -24,8 +24,8 @@ namespace lc_serial
         recv_reverse_yaw_ = declare_parameter<bool>("recv_reverse_yaw", false);
         recv_tf_reverse_pitch_ = declare_parameter<bool>("recv_tf_reverse_pitch", false);
         recv_tf_reverse_yaw_ = declare_parameter<bool>("recv_tf_reverse_yaw", false);
-        // 新增：将三个控制状态改为参数，并读取覆盖初始值
-        // 注意：ROS 2 参数通常使用 int，读取后强转为 uint16_t
+        //将三个控制状态改为参数，并读取覆盖初始值
+        //ROS 2 参数通常使用 int，读取后强转为 uint16_t
         chassis_cmd_ = static_cast<uint16_t>(declare_parameter<int>(
             "chassis_cmd", static_cast<int>(ChassisCmd::NO_FOLLOWING)));
 
@@ -48,6 +48,7 @@ namespace lc_serial
         gimbal_fold_debug_sub_ = create_subscription<std_msgs::msg::Bool>(
             "/debug/gimbal_fold_cmd", 1, std::bind(&LcSerialTestNode::onGimbalFoldDebug, this, std::placeholders::_1));
 
+        //nav2请求折叠接口
         auto qos = rclcpp::QoS(1).reliable().transient_local();
         nav2_mode_request_sub_ = create_subscription<lc_passage_msgs::msg::DeformationCommand>(
             "passage/deformation_command", qos, std::bind(&LcSerialTestNode::onNav2ModeRequest, this, std::placeholders::_1));
@@ -193,11 +194,11 @@ namespace lc_serial
         if (static_cast<bool>(msg->data))
         {
             gimbal_fold_cmd_ = static_cast<uint16_t>(GimbalFlodCmd::GIMBAL_UP);
-            RCLCPP_INFO(this->get_logger(), "DEBUG:request GIMBAL UP");
+            RCLCPP_DEBUG(this->get_logger(), "debug:request GIMBAL UP");
         }else
         {
             gimbal_fold_cmd_ = static_cast<uint16_t>(GimbalFlodCmd::GIMBAL_DOWN);
-            RCLCPP_INFO(this->get_logger(), "DEBUG:request GIMBAL FOLD");
+            RCLCPP_DEBUG(this->get_logger(), "debug:request GIMBAL FOLD");
         }
     }
 
@@ -217,13 +218,20 @@ namespace lc_serial
         if (request_mode == "folded")
         {
             gimbal_fold_cmd_ = static_cast<uint16_t>(GimbalFlodCmd::GIMBAL_DOWN);
+            RCLCPP_INFO(this->get_logger(), "Gimbal request fold MODE:[%s]", request_mode.c_str());
         }else if (request_mode == "normal")
         {
             gimbal_fold_cmd_ = static_cast<uint16_t>(GimbalFlodCmd::GIMBAL_UP);
+            RCLCPP_INFO(this->get_logger(), "Gimbal request unfold MODE:[%s]", request_mode.c_str());
+        }else
+        {
+            RCLCPP_WARN(this->get_logger(), "receive unknown mode:[%s]", request_mode.c_str());
+            feedback_msg.completed = false;
+            feedback_msg.fault = true;
         }
 
+        feedback_msg.header.stamp = this->now();
         nav2_mode_request_feedback_pub_->publish(feedback_msg);
-
     }
 
     //定时发送
