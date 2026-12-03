@@ -146,7 +146,7 @@ namespace lc_serial
     {
         std::lock_guard<std::mutex> lock(data_mutex_);
         tx_data_.forward = static_cast<float>(msg->linear.x) * (0.5);
-        tx_data_.turn = static_cast<float>(msg->linear.y) * (-0.5);
+        tx_data_.turn = static_cast<float>(msg->linear.y) * (0.5);
         tx_data_.rotate = static_cast<float>(msg->angular.z);
 
         // 记录最后收到指令的时间
