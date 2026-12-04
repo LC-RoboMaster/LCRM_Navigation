@@ -257,7 +257,7 @@ geometry_msgs::msg::TwistStamped OmniPidPursuitController::computeVelocityComman
   auto carrot_pose = getLookAheadPoint(lookahead_dist, transformed_plan);
   if (passage_ && passage_state.phase != "NORMAL") {
     // 通道和释放段使用原始路径的短前视点；不让普通长前视切过入口折角。
-    auto target = passage_->target(passage_state.locked ? 0.12 : lookahead_dist);
+    auto target = passage_->target(passage_state.locked ? 0.7 : lookahead_dist);
     geometry_msgs::msg::PoseStamped fixed; fixed.header.frame_id = passage_->frame();
     fixed.header.stamp = pose.header.stamp; fixed.pose.position.x = target.x;
     fixed.pose.position.y = target.y; fixed.pose.orientation.w = 1.;
