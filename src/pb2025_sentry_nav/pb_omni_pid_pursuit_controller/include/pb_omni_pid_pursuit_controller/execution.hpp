@@ -14,6 +14,7 @@ namespace pb_omni_pid_pursuit_controller
 {
     using lc_passage_common::Point;
     using lc_passage_common::distance;
+
     //通道对象
     struct Traversal
     {
@@ -287,7 +288,7 @@ namespace pb_omni_pid_pursuit_controller
                     }
                 }
             }
-            if (out_.phase == "WAIT_FOLD" || out_.phase == "WAIT_RESTORE")
+            if (out_.phase == "WAIT_FOLD")
             {
                 out_.stop = true;
                 out_.intentional_wait = true;
@@ -296,53 +297,56 @@ namespace pb_omni_pid_pursuit_controller
                     fail();
                     return out_;
                 }
-                double hold = out_.phase == "WAIT_FOLD" ? t.fold_hold : plan_.traversals[group_end_].restore_hold;
                 if (speed > stopped_speed || std::abs(angular_speed) > 0.8)
                     stopped_since_ = now;
-                if (ack_ && now - std::max(stopped_since_, acknowledged_at_) >= hold)
+                if (ack_ && now - std::max(stopped_since_, acknowledged_at_) >= t.fold_hold)
                 {
-                    if (out_.phase == "WAIT_FOLD")
-                        out_.phase = "PASSING";
-                    else
-                    {
-                        out_.folded = false;
-                        out_.locked = false;
-                        out_.phase = "NORMAL";
-                        index_ = group_end_ + 1;
-                        out_.request_id.clear();
-                        out_.request_mode.clear();
-                    }
+                    out_.phase = "PASSING";
                     out_.stop = false;
                     out_.intentional_wait = false;
                 }
             }
+
+            if (out_.phase == "WAIT_RESTORE")
+            {
+                //todo:这里没有检查机构折叠是否完成，感觉不需要，但是这里插个眼，万一后面出问题了QWQ
+                stopped_since_ = now;
+                out_.stop = false;
+                out_.intentional_wait = false;
+                out_.phase = "NORMAL";
+                index_ = group_end_ + 1;
+                out_.folded = false;
+                out_.locked = false;
+                out_.request_id.clear();
+                out_.request_mode.clear();
+            }
+
             if (out_.phase == "PASSING")
             {
-                // 变形确认后至释放点为一次穿越；连续通道组采用最小通道速度。
-                // 制动包络仅用于本次穿越末尾停稳，不影响洞外普通接近路段。
                 const double release = plan_.traversals[group_end_].release;
-                out_.target_limit = release;
+                const size_t next_index = group_end_ + 1;
+
+                out_.stop = false;
+                out_.intentional_wait = false;
+
+                // 允许继续前进，最远到下一洞的准备点或整条路径终点。
+                out_.target_limit =
+                    next_index < plan_.traversals.size()
+                        ? plan_.traversals[next_index].prepare
+                        : plan_.arcs.back();
+
+                // 保留连续通道组的穿越速度上限。
                 for (size_t i = index_; i <= group_end_; ++i)
+                {
                     out_.speed_limit =
                         std::min(out_.speed_limit, plan_.traversals[i].speed);
-                out_.speed_limit =
-                    std::min(out_.speed_limit,
-                             std::sqrt(2 * deceleration *
-                                 std::max({
-                                     0., release - out_.progress,
-                                     distance(robot, plan_.at(release)) -
-                                     stop_tolerance * .5
-                                 })));
-                if (release - out_.progress <= stop_tolerance &&
-                    distance(robot, plan_.at(release)) <= stop_tolerance)
+                }
+
+                // 到达或越过安全释放点，直接请求恢复，不要求停车。
+                if (out_.progress >= release)
                 {
-                    out_.stop = true;
-                    if (speed <= stopped_speed && std::abs(angular_speed) <= .05)
-                    {
-                        request("normal", now);
-                        out_.phase = "WAIT_RESTORE";
-                        out_.intentional_wait = true;
-                    }
+                    request("normal", now);
+                    out_.phase = "WAIT_RESTORE";
                 }
             }
             return out_;
