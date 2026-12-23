@@ -17,3 +17,10 @@ __pycache__/
 *.o
 /build-editor/
 /.ros_log_tmp/
+/scans.pcd
+/scans.pgm
+/scans.yaml
+/src/pb2025_sentry_nav/pb2025_nav_bringup/map/simulation/scans.json
+/src/pb2025_sentry_nav/pb2025_nav_bringup/map/simulation/scans.passages.json
+/src/pb2025_sentry_nav/pb2025_nav_bringup/map/simulation/scans.passages_map.png
+/src/pb2025_sentry_nav/pb2025_nav_bringup/map/simulation/scans_map.png
