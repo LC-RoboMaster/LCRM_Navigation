@@ -6,9 +6,11 @@
 
 已集成 TDT 全局规划插件、PID 控制器内的变形状态管理和独立 C++/Qt 通道编辑器。支持无通道配置的在线建图导航，也支持保存地图后编辑旋转矩形通道，再加载地图与通道文件按中线通行。实时低矮障碍继续参与避障。
 
+- [过洞代码包归属](docs/passage_packages.md)
 - [导航使用、运行参数及验证](src/lc_passage_nav2/README.md)
 - [Qt 地图编辑器](tools/passage_map_editor/README.md)
 - [底盘变形命令与反馈接口](src/lc_passage_nav2/docs/INTERFACES.md)
+- [lc_sentry2027 机器人模型与启动方式](src/lc_robot_description/README.md)
 
 ## 环境要求
 
@@ -35,9 +37,49 @@ source install/setup.bash
 | `rm_navigation_bringup.sh` | 实车导航（定位模式，`slam:=False`） |
 | `rm_navigation_bringup_slam.sh` | 实车导航（建图模式，`slam:=True`） |
 | `save_map.sh` | 保存当前地图为 `scans.pgm` / `scans.yaml` |
-| `cp_map_data.sh` | 将地图/点云数据拷贝到 `pb2025_nav_bringup` 对应目录并重新构建 |
+| `cp_map_data.sh` | 将 `scans.pcd`(odom) + `scans.pgm` + `scans.yaml` 拷到 `pb2025_nav_bringup` 并重新构建 |
 
-> 导航和地图保存脚本按当前仓库定位工作空间，并转发命令行参数；其余决策、数据拷贝脚本仍保留原车端路径，移植时需调整。
+> 导航和地图保存脚本按当前仓库定位工作空间，并转发命令行参数。
+
+### 建图产物与坐标系
+
+一次建图会产生三份数据，必须在**同一坐标系**下配套使用：
+
+| 文件 | 产生者 | 坐标系 |
+| --- | --- | --- |
+| `scans.pcd` | `pcd_map_saver`（建图 launch 自动启动，默认写到启动目录） | `odom` |
+| `scans.pgm` / `scans.yaml` | `save_map.sh`（nav2 `map_saver`） | `map` = 建图时的 `odom` |
+
+定位时 `small_gicp` 直接把这张 PCD 当作 `map` 系先验，不做任何预旋转。因此**不要**再用
+`point_lio/PCD/scans.pcd`（它是 `camera_init` 系，和 pgm 差一个与建图启动云台角有关的
+yaw，会导致重定位后机器人相对地图“歪着”）；建图 launch 已把 `pcd_save` 关闭。
+
+建图结束时，先在另一个终端执行 `bash save_map.sh scans`（`map_saver` 还在运行）保存
+pgm/yaml，再 Ctrl-C 结束 launch；`pcd_map_saver` 会在退出时把 `scans.pcd` 写到同一目录，
+看到 `Saved ... points` 日志后再关闭终端。最后执行 `bash cp_map_data.sh`。
+
+### 重定位模式（small_gicp）
+
+优先读 `nav2_params.yaml` 的 `small_gicp_relocalization.ros__parameters`：
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `continuous_relocalization` | `true` | `true`：导航期间持续重定位，按间隔刷新 `map→odom`；`false`：首次收敛后停止（单次模式） |
+| `relocalization_interval` | `0.5` | 两次重定位的间隔 [s]；调大更省 CPU |
+| `max_iterations` | `10` | GICP 迭代上限；初值偏差大时可调大 |
+
+也可以在启动时覆盖（**留空则使用参数文件里的值**，不需要重新编译）：
+
+例如：
+
+```bash
+# 单次定位（旧的省 CPU 行为）
+bash rm_navigation_bringup.sh continuous_relocalization:=false
+# 持续定位，但 1.5 s 才做一次
+bash rm_navigation_bringup.sh relocalization_interval:=1.5
+```
+
+连续模式下每次都用上一次的结果做初值（warm start），收敛更快；单次模式等价于之前的旧行为。
 
 ## 子项目说明
 

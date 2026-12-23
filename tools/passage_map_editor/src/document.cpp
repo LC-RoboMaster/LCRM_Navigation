@@ -331,6 +331,64 @@ void Document::save(const QString &path) {
   filename = info.absoluteFilePath();
   dirty = false;
 }
+void Document::exportMap(const QString &path) const {
+  const QFileInfo info(path);
+  if (info.suffix().compare("pgm", Qt::CaseInsensitive) != 0)
+    error("地图文件名必须以 .pgm 结尾");
+  const auto map = data["map"].toObject();
+  validateMap(map);
+  const auto origin = point(map["origin"]);
+  const double yaw = map["yaw"].toDouble();
+  const int occupied = map["occupied_max"].toInt();
+  const int free = map["free_min"].toInt();
+  if (!std::isfinite(origin.x()) || !std::isfinite(origin.y()) ||
+      !std::isfinite(yaw) || occupied < 0 || free > 255)
+    error("地图原点、角度或灰度阈值无效");
+  const auto gray = image.convertToFormat(QImage::Format_Grayscale8);
+  if (gray.isNull())
+    error("没有可导出的地图");
+  if (!QDir().mkpath(info.absolutePath()))
+    error("无法创建地图目录：" + info.absolutePath());
+
+  // ROS 使用严格概率阈值，在整数灰度之间取值以保留编辑器的包含边界。
+  YAML::Emitter yaml;
+  yaml.SetDoublePrecision(17);
+  yaml << YAML::BeginMap
+       << YAML::Key << "image" << YAML::Value << info.fileName().toStdString()
+       << YAML::Key << "mode" << YAML::Value << "trinary"
+       << YAML::Key << "resolution" << YAML::Value << map["resolution"].toDouble()
+       << YAML::Key << "origin" << YAML::Value << YAML::Flow << YAML::BeginSeq
+       << origin.x() << origin.y() << yaw << YAML::EndSeq
+       << YAML::Key << "negate" << YAML::Value << 0
+       << YAML::Key << "occupied_thresh" << YAML::Value
+       << (255. - occupied - .25) / 255.
+       << YAML::Key << "free_thresh" << YAML::Value
+       << (255. - free + .25) / 255. << YAML::EndMap;
+  if (!yaml.good())
+    error("无法生成地图 YAML");
+
+  const QString yamlPath = info.dir().filePath(info.completeBaseName() + ".yaml");
+  QSaveFile pgmFile(info.absoluteFilePath()), yamlFile(yamlPath);
+  if (!pgmFile.open(QIODevice::WriteOnly))
+    error("无法保存地图：" + info.absoluteFilePath());
+  if (!yamlFile.open(QIODevice::WriteOnly))
+    error("无法保存地图 YAML：" + yamlPath);
+  const QByteArray header = "P5\n" + QByteArray::number(gray.width()) + " " +
+                            QByteArray::number(gray.height()) + "\n255\n";
+  if (pgmFile.write(header) != header.size())
+    error("无法保存地图：" + info.absoluteFilePath());
+  for (int y = 0; y < gray.height(); ++y)
+    if (pgmFile.write(reinterpret_cast<const char *>(gray.constScanLine(y)),
+                      gray.width()) != gray.width())
+      error("无法保存地图：" + info.absoluteFilePath());
+  const QByteArray metadata = QByteArray(yaml.c_str()) + '\n';
+  if (yamlFile.write(metadata) != metadata.size())
+    error("无法保存地图 YAML：" + yamlPath);
+  if (!pgmFile.commit())
+    error("无法保存地图：" + info.absoluteFilePath());
+  if (!yamlFile.commit())
+    error("无法保存地图 YAML：" + yamlPath);
+}
 QString Document::writeSnapshot(const QString &directory) const {
   if (!QDir().mkpath(directory))
     error("无法创建快照目录");
@@ -397,3 +455,4 @@ QPointF positionAt(const QJsonObject &r, double s) {
                                    ((s - a) / std::max(1e-12, b - a));
 }
 } // namespace passage_editor
+

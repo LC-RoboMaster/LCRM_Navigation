@@ -29,6 +29,8 @@
   <exec_depend>small_gicp_relocalization</exec_depend>
   <exec_depend>pointcloud_to_laserscan</exec_depend>
   <exec_depend>rviz2</exec_depend>
+  <exec_depend>lc_robot_description</exec_depend>
+  <exec_depend>pb2025_robot_description</exec_depend>
 
   <test_depend>ament_lint_auto</test_depend>
   <test_depend>ament_lint_common</test_depend>
@@ -39,6 +41,10 @@
     <build_type>ament_cmake</build_type>
   </export>
   <exec_depend>lc_passage_nav2</exec_depend>
+  <exec_depend>lc_passage_map</exec_depend>
+  <exec_depend>lc_passage_simulator</exec_depend>
+  <exec_depend>lc_passage_checkers</exec_depend>
+  <exec_depend>lc_passage_bt_plugins</exec_depend>
   <exec_depend>lc_passage_msgs</exec_depend>
 </package>
 

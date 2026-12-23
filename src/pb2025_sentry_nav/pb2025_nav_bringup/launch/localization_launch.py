@@ -16,13 +16,39 @@
 import os
 
 from ament_index_python.packages import get_package_share_directory
-from launch import LaunchDescription
+from launch import LaunchDescription, Substitution
 from launch.actions import DeclareLaunchArgument, GroupAction, SetEnvironmentVariable
 from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration, PythonExpression
+from launch.utilities import normalize_to_list_of_substitutions, perform_substitutions
 from launch_ros.actions import LoadComposableNodes, Node
 from launch_ros.descriptions import ComposableNode, ParameterFile
 from nav2_common.launch import RewrittenYaml
+
+
+class _OptionalRewrittenYaml(Substitution):
+    """参数文件优先：只有显式传入非空的启动参数时才覆盖对应键。"""
+
+    def __init__(self, source_file, root_key, base_rewrites, optional_rewrites):
+        super().__init__()
+        self.__source_file = source_file
+        self.__root_key = root_key
+        self.__base_rewrites = base_rewrites
+        self.__optional_rewrites = optional_rewrites
+
+    def perform(self, context):
+        rewrites = dict(self.__base_rewrites)
+        for key, value in self.__optional_rewrites.items():
+            text = perform_substitutions(
+                context, normalize_to_list_of_substitutions(value)).strip()
+            if text:
+                rewrites[key] = text
+        return RewrittenYaml(
+            source_file=self.__source_file,
+            root_key=self.__root_key,
+            param_rewrites=rewrites,
+            convert_types=True,
+        ).perform(context)
 
 
 def generate_launch_description():
@@ -40,18 +66,25 @@ def generate_launch_description():
     container_name_full = (namespace, "/", container_name)
     use_respawn = LaunchConfiguration("use_respawn")
     log_level = LaunchConfiguration("log_level")
+    continuous_relocalization = LaunchConfiguration("continuous_relocalization")
+    relocalization_interval = LaunchConfiguration("relocalization_interval")
+    max_iterations = LaunchConfiguration("max_iterations")
 
     lifecycle_nodes = ["map_server"]
 
     # Create our own temporary YAML files that include substitutions
-    param_substitutions = {"use_sim_time": use_sim_time, "yaml_filename": map_yaml_file}
-
     configured_params = ParameterFile(
-        RewrittenYaml(
-            source_file=params_file,
-            root_key=namespace,
-            param_rewrites=param_substitutions,
-            convert_types=True,
+        _OptionalRewrittenYaml(
+            params_file,
+            namespace,
+            {"use_sim_time": use_sim_time, "yaml_filename": map_yaml_file},
+            {
+                "small_gicp_relocalization.ros__parameters.continuous_relocalization":
+                    continuous_relocalization,
+                "small_gicp_relocalization.ros__parameters.relocalization_interval":
+                    relocalization_interval,
+                "small_gicp_relocalization.ros__parameters.max_iterations": max_iterations,
+            },
         ),
         allow_substs=True,
     )
@@ -74,6 +107,24 @@ def generate_launch_description():
         "use_sim_time",
         default_value="false",
         description="Use simulation (Gazebo) clock if true",
+    )
+
+    declare_continuous_relocalization_cmd = DeclareLaunchArgument(
+        "continuous_relocalization",
+        default_value="",
+        description="true/false; empty: use params file",
+    )
+
+    declare_relocalization_interval_cmd = DeclareLaunchArgument(
+        "relocalization_interval",
+        default_value="",
+        description="Interval between relocalization attempts [s]; empty: use params file",
+    )
+
+    declare_max_iterations_cmd = DeclareLaunchArgument(
+        "max_iterations",
+        default_value="",
+        description="Maximum GICP iterations per relocalization attempt; empty: use params file",
     )
 
     declare_prior_pcd_file_cmd = DeclareLaunchArgument(
@@ -226,6 +277,9 @@ def generate_launch_description():
     ld.add_action(declare_namespace_cmd)
     ld.add_action(declare_map_yaml_cmd)
     ld.add_action(declare_use_sim_time_cmd)
+    ld.add_action(declare_continuous_relocalization_cmd)
+    ld.add_action(declare_relocalization_interval_cmd)
+    ld.add_action(declare_max_iterations_cmd)
     ld.add_action(declare_prior_pcd_file_cmd)
     ld.add_action(declare_params_file_cmd)
     ld.add_action(declare_autostart_cmd)

@@ -154,6 +154,7 @@ void MainWindow::buildUi() {
   button("新建地图", [this] { newMapDialog(); });
   button("保存", [this] { save(); });
   button("另存为", [this] { save(true); });
+  button("导出地图 PGM", [this] { exportMapDialog(); });
   button("适应窗口", [this] { canvas->fitMap(); });
   top->addStretch();
   planButton_ = button("▶ 计算路径 F5", [this] { plan(); });
@@ -465,6 +466,8 @@ void MainWindow::buildActions() {
   action(file, "导入地图", QKeySequence("Ctrl+I"), [this] { importDialog(); });
   action(file, "保存", QKeySequence::Save, [this] { save(); });
   action(file, "另存为", QKeySequence::SaveAs, [this] { save(true); });
+  action(file, "导出地图 PGM", QKeySequence("Ctrl+Alt+S"),
+         [this] { exportMapDialog(); });
   action(file, "导出导航通道文件", QKeySequence("Ctrl+Shift+E"), [this] {
     QString path = QFileDialog::getSaveFileName(this, "导出导航通道", "map.passages.json", "JSON (*.json)");
     if (path.isEmpty()) return;
@@ -831,6 +834,41 @@ void MainWindow::save(bool saveAs) {
     showError(QString::fromUtf8(e.what()));
   }
 }
+void MainWindow::exportMapDialog() {
+  const QString source = doc.filename.isEmpty()
+                             ? doc.data["map"].toObject()["image"].toString()
+                             : doc.filename;
+  const QFileInfo sourceInfo(source);
+  const QString suggested = source.isEmpty()
+                                ? QString("map.pgm")
+                                : sourceInfo.dir().filePath(
+                                      sourceInfo.completeBaseName() + ".pgm");
+  QString path = QFileDialog::getSaveFileName(
+      this, "导出地图 PGM（同时生成 YAML）", suggested, "PGM 地图 (*.pgm)",
+      nullptr, QFileDialog::DontConfirmOverwrite);
+  if (path.isEmpty())
+    return;
+  if (!path.endsWith(".pgm", Qt::CaseInsensitive))
+    path += ".pgm";
+  const QFileInfo info(path);
+  const QString yamlPath = info.dir().filePath(info.completeBaseName() + ".yaml");
+  QStringList existing;
+  for (const auto &file : {path, yamlPath})
+    if (QFileInfo::exists(file))
+      existing.append(file);
+  if (!existing.isEmpty() &&
+      QMessageBox::question(this, "覆盖地图文件",
+                            "以下文件已存在，是否覆盖？\n" + existing.join('\n'),
+                            QMessageBox::Yes | QMessageBox::No,
+                            QMessageBox::No) != QMessageBox::Yes)
+    return;
+  try {
+    doc.exportMap(path);
+    logMessage("已导出地图：" + path + "\n地图配置：" + yamlPath);
+  } catch (const std::exception &e) {
+    showError(QString::fromUtf8(e.what()));
+  }
+}
 bool MainWindow::canDiscard() {
   if (!doc.dirty)
     return true;
@@ -1030,3 +1068,4 @@ void MainWindow::closeEvent(QCloseEvent *e) {
     e->ignore();
 }
 } // namespace passage_editor
+

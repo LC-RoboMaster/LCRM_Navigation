@@ -44,7 +44,7 @@ void OmniPidPursuitController::configure(
   bool enable_passages = false;
   declare_parameter_if_not_declared(node, name + ".enable_passage_management", rclcpp::ParameterValue(false));
   node->get_parameter(name + ".enable_passage_management", enable_passages);
-  if (enable_passages) passage_ = std::make_unique<lc_passage_nav2::PassageController>(node, name);
+  if (enable_passages) passage_ = std::make_unique<pb_omni_pid_pursuit_controller::PassageController>(node, name);
 
   costmap_ros_ = costmap_ros;
   costmap_ = costmap_ros_->getCostmap();
@@ -234,7 +234,7 @@ geometry_msgs::msg::TwistStamped OmniPidPursuitController::computeVelocityComman
   nav2_costmap_2d::Costmap2D * costmap = costmap_ros_->getCostmap();
   std::unique_lock<nav2_costmap_2d::Costmap2D::mutex_t> lock(*(costmap->getMutex()));
 
-  lc_passage_nav2::ExecutionOutput passage_state;
+  pb_omni_pid_pursuit_controller::ExecutionOutput passage_state;
   if (passage_) {
     geometry_msgs::msg::PoseStamped map_pose;
     if (!transformPose(passage_->frame(), pose, map_pose)) {
@@ -243,6 +243,7 @@ geometry_msgs::msg::TwistStamped OmniPidPursuitController::computeVelocityComman
     }
     passage_state = passage_->step({map_pose.pose.position.x, map_pose.pose.position.y},
       std::hypot(velocity.linear.x, velocity.linear.y), velocity.angular.z);
+    //如果状态机要求停车，直接返回零速度，后面不再执行
     if (passage_state.stop) {
       geometry_msgs::msg::TwistStamped stopped; stopped.header = pose.header; return stopped;
     }
@@ -257,10 +258,13 @@ geometry_msgs::msg::TwistStamped OmniPidPursuitController::computeVelocityComman
   auto carrot_pose = getLookAheadPoint(lookahead_dist, transformed_plan);
   if (passage_ && passage_state.phase != "NORMAL") {
     // 通道和释放段使用原始路径的短前视点；不让普通长前视切过入口折角。
-    auto target = passage_->target(passage_state.locked ? 0.12 : lookahead_dist);
-    geometry_msgs::msg::PoseStamped fixed; fixed.header.frame_id = passage_->frame();
-    fixed.header.stamp = pose.header.stamp; fixed.pose.position.x = target.x;
-    fixed.pose.position.y = target.y; fixed.pose.orientation.w = 1.;
+    auto target = passage_->target(passage_state.locked ? 0.7 : lookahead_dist);
+    geometry_msgs::msg::PoseStamped fixed;
+    fixed.header.frame_id = passage_->frame();
+    fixed.header.stamp = pose.header.stamp;
+    fixed.pose.position.x = target.x;
+    fixed.pose.position.y = target.y;
+    fixed.pose.orientation.w = 1.;
     if (!transformPose(costmap_ros_->getBaseFrameID(), fixed, carrot_pose)) {
       passage_->suspend(); geometry_msgs::msg::TwistStamped stopped; stopped.header = pose.header; return stopped;
     }
@@ -286,8 +290,8 @@ geometry_msgs::msg::TwistStamped OmniPidPursuitController::computeVelocityComman
   applyApproachVelocityScaling(transformed_plan, lin_vel);
 
   // 外部限速、通道限速同时生效，不得在曲率/临近目标缩放后重新放大。
-  const double limit = std::min(external_speed_limit_, passage_state.speed_limit);
-  lin_vel = std::clamp(lin_vel, -limit, limit);
+  //const double limit = std::min(external_speed_limit_, passage_state.speed_limit);
+  //lin_vel = std::clamp(lin_vel, -limit, limit);
   if (passage_state.locked) angular_vel = 0.;
 
   // Transform local frame to global frame to use in collision checking
@@ -312,7 +316,8 @@ geometry_msgs::msg::TwistStamped OmniPidPursuitController::computeVelocityComman
   } else {
     if (passage_ && passage_state.locked) {
       // 洞中遇障碍时保持变形并停车，不触发会倒退/旋转的恢复动作。
-      passage_->hold(); return cmd_vel;
+      passage_->hold();
+      return cmd_vel;
     }
     throw nav2_core::PlannerException("Collision detected in the trajectory. Stopping the robot!");
   }

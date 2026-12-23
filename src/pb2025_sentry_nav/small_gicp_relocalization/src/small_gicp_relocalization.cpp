@@ -39,6 +39,9 @@ SmallGicpRelocalizationNode::SmallGicpRelocalizationNode(const rclcpp::NodeOptio
   this->declare_parameter("robot_base_frame", "");
   this->declare_parameter("lidar_frame", "");
   this->declare_parameter("prior_pcd_file", "");
+  this->declare_parameter("continuous_relocalization", true);
+  this->declare_parameter("relocalization_interval", 0.5);
+  this->declare_parameter("max_iterations", 10);
 
   this->get_parameter("num_threads", num_threads_);
   this->get_parameter("num_neighbors", num_neighbors_);
@@ -51,6 +54,23 @@ SmallGicpRelocalizationNode::SmallGicpRelocalizationNode(const rclcpp::NodeOptio
   this->get_parameter("robot_base_frame", robot_base_frame_);
   this->get_parameter("lidar_frame", lidar_frame_);
   this->get_parameter("prior_pcd_file", prior_pcd_file_);
+  this->get_parameter("continuous_relocalization", continuous_relocalization_);
+  this->get_parameter("relocalization_interval", relocalization_interval_);
+  this->get_parameter("max_iterations", max_iterations_);
+
+  if (relocalization_interval_ < 0.05) {
+    RCLCPP_WARN(
+      this->get_logger(), "relocalization_interval %.3f s is too small, using 0.05 s.",
+      relocalization_interval_);
+    relocalization_interval_ = 0.05;
+  }
+  if (max_iterations_ < 1) {
+    max_iterations_ = 1;
+  }
+  RCLCPP_INFO(
+    this->get_logger(), "Relocalization: %s, interval %.2f s, max_iterations %d.",
+    continuous_relocalization_ ? "continuous" : "single-shot", relocalization_interval_,
+    max_iterations_);
 
   accumulated_cloud_ = std::make_shared<pcl::PointCloud<pcl::PointXYZ>>();
   global_map_ = std::make_shared<pcl::PointCloud<pcl::PointXYZ>>();
@@ -84,7 +104,7 @@ SmallGicpRelocalizationNode::SmallGicpRelocalizationNode(const rclcpp::NodeOptio
     std::bind(&SmallGicpRelocalizationNode::initialPoseCallback, this, std::placeholders::_1));
 
   register_timer_ = this->create_wall_timer(
-    std::chrono::milliseconds(500),  // 2 Hz
+    std::chrono::milliseconds(static_cast<int64_t>(relocalization_interval_ * 1000.0)),
     std::bind(&SmallGicpRelocalizationNode::performRegistration, this));
 
   transform_timer_ = this->create_wall_timer(
@@ -100,24 +120,13 @@ void SmallGicpRelocalizationNode::loadGlobalMap(const std::string & file_name)
   }
   RCLCPP_INFO(this->get_logger(), "Loaded global map with %zu points", global_map_->points.size());
 
-  // NOTE: Transform global pcd_map (based on `lidar_odom` frame) to the `odom` frame
-  Eigen::Affine3d odom_to_lidar_odom;
-  while (true) {
-    try {
-      auto tf_stamped = tf_buffer_->lookupTransform(
-        base_frame_, lidar_frame_, this->now(), rclcpp::Duration::from_seconds(1.0));
-      odom_to_lidar_odom = tf2::transformToEigen(tf_stamped.transform);
-      RCLCPP_INFO_STREAM(
-        this->get_logger(), "odom_to_lidar_odom: translation = "
-                              << odom_to_lidar_odom.translation().transpose() << ", rpy = "
-                              << odom_to_lidar_odom.rotation().eulerAngles(0, 1, 2).transpose());
-      break;
-    } catch (tf2::TransformException & ex) {
-      RCLCPP_WARN(this->get_logger(), "TF lookup failed: %s Retrying...", ex.what());
-      rclcpp::sleep_for(std::chrono::seconds(1));
-    }
-  }
-  pcl::transformPointCloud(*global_map_, *global_map_, odom_to_lidar_odom);
+  // 先验 PCD 由 pcd_map_saver 在建图时用 `registered_scan`（odom 系）累积，
+  // 与 map_saver 保存的 pgm 处于同一帧，因此这里不做任何预旋转/预平移：
+  // GICP 的结果直接就是 map->odom。
+  RCLCPP_INFO(
+    this->get_logger(),
+    "Prior map '%s' loaded as-is (expected: accumulated in odom by pcd_map_saver).",
+    file_name.c_str());
 }
 
 void SmallGicpRelocalizationNode::registeredPcdCallback(
@@ -133,13 +142,14 @@ void SmallGicpRelocalizationNode::registeredPcdCallback(
 
 void SmallGicpRelocalizationNode::performRegistration()
 {
-
-  if(relocalization_done_){
+  // 单次模式：成功过一次就不再计算；连续模式：按 relocalization_interval 一直刷新 map->odom
+  if (!continuous_relocalization_ && relocalization_done_) {
     return;
   }
 
   if (accumulated_cloud_->empty()) {
-    RCLCPP_WARN(this->get_logger(), "No accumulated points to process.");
+    RCLCPP_WARN_THROTTLE(
+      this->get_logger(), *this->get_clock(), 2000, "No accumulated points to process.");
     return;
   }
 
@@ -158,19 +168,29 @@ void SmallGicpRelocalizationNode::performRegistration()
 
   register_->reduction.num_threads = num_threads_;
   register_->rejector.max_dist_sq = max_dist_sq_;
-  register_->optimizer.max_iterations = 10;
+  register_->optimizer.max_iterations = max_iterations_;
 
   auto result = register_->align(*target_, *source_, *target_tree_, previous_result_t_);
 
-  if (result.converged && !relocalization_done_) {
+  if (result.converged) {
+    // 连续模式下用上一次结果作为下一次的初值（warm start），收敛会更快
     result_t_ = previous_result_t_ = result.T_target_source;
-    
-    relocalization_done_ = true;
-    RCLCPP_ERROR(this->get_logger(), "Relocalization successful. Stopping GICP");
+    ++success_count_;
 
-    register_timer_->cancel();
+    if (continuous_relocalization_) {
+      RCLCPP_INFO_THROTTLE(
+        this->get_logger(), *this->get_clock(), 2000,
+        "Relocalization updated (#%zu), translation=(%.3f, %.3f, %.3f).", success_count_,
+        result_t_.translation().x(), result_t_.translation().y(), result_t_.translation().z());
+    } else {
+      relocalization_done_ = true;
+      RCLCPP_INFO(
+        this->get_logger(), "Relocalization successful (single-shot). Stopping GICP.");
+      register_timer_->cancel();
+    }
   } else {
-    RCLCPP_WARN(this->get_logger(), "GICP did not converge.");
+    RCLCPP_WARN_THROTTLE(
+      this->get_logger(), *this->get_clock(), 2000, "GICP did not converge.");
   }
 
   accumulated_cloud_->clear();
@@ -210,8 +230,7 @@ void SmallGicpRelocalizationNode::initialPoseCallback(
     msg->pose.pose.position.y, msg->pose.pose.position.z);
 
   Eigen::Isometry3d map_to_robot_base = Eigen::Isometry3d::Identity();
-  map_to_robot_base.translation() << msg->pose.pose.position.x, msg->pose.pose.position.y,
-    msg->pose.pose.position.z;
+  map_to_robot_base.translation() << msg->pose.pose.position.x, msg->pose.pose.position.y, msg->pose.pose.position.z;
   map_to_robot_base.linear() = Eigen::Quaterniond(
                                  msg->pose.pose.orientation.w, msg->pose.pose.orientation.x,
                                  msg->pose.pose.orientation.y, msg->pose.pose.orientation.z)

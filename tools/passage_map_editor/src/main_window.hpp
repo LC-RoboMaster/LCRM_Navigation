@@ -75,6 +75,7 @@ private:
   void openDialog();
   void importDialog();
   void save(bool saveAs = false);
+  void exportMapDialog();
   void newMapDialog();
   void exportDialog();
   void duplicate();
@@ -86,3 +87,4 @@ private:
   void showError(const QString &message);
 };
 } // namespace passage_editor
+

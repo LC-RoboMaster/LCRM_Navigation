@@ -12,6 +12,8 @@ cmake --build build-editor --parallel
 
 “保存/另存为”保存可继续编辑的工程 JSON 和图片；“导出导航通道文件”（Ctrl+Shift+E）输出 `field.passages.json`，加载现有地图后可“导入导航通道文件”（Ctrl+Shift+I）继续编辑。通道导出不包含测试起终点和测试障碍，普通地图文件由原 map_server 加载。
 
+顶部按钮或“文件 → 导出地图 PGM”（Ctrl+Alt+S）将当前底图保存为 8 位灰度 `field.pgm`，同时生成同目录的 `field.yaml`，保留分辨率、origin、yaw 和栅格分类阈值。画墙、擦除后的修改会写入 PGM；通道标注、测试障碍、路径和调试显示不会画进底图。导出不需要先试规划，也不会替代工程保存；通道配置仍需单独导出 JSON。导航启动时将 `map` 参数指向导出的 YAML，并配合对应的 `passage_file` 使用。
+
 接入 Nav2 时请优先“导入地图 YAML”，不要只打开同一张 PGM/PNG：图片没有 origin，默认 `(0,0)` 可能与导航地图相差数米。新版导出附带参考 origin/resolution/yaw；导入通道和离线导航启动都会检查参考是否匹配。通道是米制世界坐标，修改工程的 origin 字段不会自动重算已经画好的区域与端点。仓库的 `rmuc2025.json` 已转换到 `rmuc_2025.yaml` 的世界坐标。
 
 导出前会拒绝偏离长轴中线、处于矩形内部或同侧的 A/B，提示使用“按区域自动对齐 A / B”。独立 CLI 与 Nav2 对中线的横向误差均要求不超过 1 mm。试规划失败时还可从结果 JSON 的 `passage_checks` 查看中线占据、未知或端点膨胀等具体原因。
@@ -25,3 +27,4 @@ CLI 试规划使用工程内的机器人半径等参数，实车运行参数则�
 ```bash
 ctest --test-dir build-editor --output-on-failure
 ```
+

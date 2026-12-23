@@ -11,6 +11,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 #include <cmath>
+#include <yaml-cpp/yaml.h>
 
 using namespace passage_editor;
 namespace {
@@ -64,6 +65,104 @@ private slots:
     QCOMPARE(e.data["passages"], d.data["passages"]);
     QVERIFY(e.undo()); QVERIFY(e.data["passages"].toArray().isEmpty());
   }
+  void pgmMapExportRoundtrip() {
+    QTemporaryDir dir;
+    Document d;
+    d.newMap(13, 9, .0375);
+    for (int y = 0; y < d.image.height(); ++y)
+      for (int x = 0; x < d.image.width(); ++x)
+        d.image.scanLine(y)[x] = uchar((x * 19 + y * 31) % 256);
+    d.image.scanLine(0)[0] = 0;
+    d.image.scanLine(0)[1] = 205;
+    d.image.scanLine(0)[2] = 255;
+    auto m = d.data["map"].toObject();
+    m["origin"] = QJsonArray{-4.27, -12.3};
+    m["yaw"] = .61;
+    m["occupied_max"] = 89;
+    m["free_min"] = 205;
+    d.data["map"] = m;
+    d.data["passages"] = QJsonArray{newPassage(rectangle(), d.data)};
+    d.data["blockers"] = QJsonArray{rectangle()};
+    const auto before = d.data;
+    const auto revision = d.revision;
+    const QString path = dir.filePath("地图 v1.PGM");
+    d.exportMap(path);
+
+    QFile pgm(path);
+    QVERIFY(pgm.open(QIODevice::ReadOnly));
+    const auto bytes = pgm.readAll();
+    const QByteArray header("P5\n13 9\n255\n");
+    QCOMPARE(bytes.left(header.size()), header);
+    QCOMPARE(bytes.size(), header.size() + 13 * 9);
+    QCOMPARE(QImage(path).convertToFormat(QImage::Format_Grayscale8), d.image);
+    const auto yamlPath = dir.filePath("地图 v1.yaml");
+    const auto yaml = YAML::LoadFile(yamlPath.toStdString());
+    QCOMPARE(QString::fromStdString(yaml["image"].as<std::string>()),
+             QFileInfo(path).fileName());
+    QCOMPARE(yaml["negate"].as<int>(), 0);
+    QCOMPARE(QString::fromStdString(yaml["mode"].as<std::string>()), QString("trinary"));
+
+    Document loaded;
+    loaded.importMap(yamlPath);
+    QCOMPARE(loaded.image, d.image);
+    for (const auto &key : {"resolution", "origin", "yaw", "occupied_max", "free_min"})
+      QCOMPARE(loaded.data["map"].toObject()[key], m[key]);
+    QVERIFY(norm(loaded.pixelToWorld({3.5, 7.5}) -
+                 d.pixelToWorld({3.5, 7.5})) < 1e-9);
+    QCOMPARE(d.data, before);
+    QCOMPARE(d.revision, revision);
+    QVERIFY(d.filename.isEmpty());
+    QVERIFY(d.dirty);
+  }
+  void pgmExportPreservesThresholdClasses_data() {
+    QTest::addColumn<int>("occupied");
+    QTest::addColumn<int>("free");
+    QTest::newRow("default") << 65 << 196;
+    QTest::newRow("imported") << 89 << 206;
+    QTest::newRow("adjacent") << 89 << 90;
+    QTest::newRow("black-boundary") << 0 << 1;
+    QTest::newRow("white-boundary") << 254 << 255;
+  }
+  void pgmExportPreservesThresholdClasses() {
+    QFETCH(int, occupied);
+    QFETCH(int, free);
+    QTemporaryDir dir;
+    Document d;
+    d.newMap(256, 8, .05);
+    for (int x = 0; x < 256; ++x)
+      d.image.scanLine(0)[x] = uchar(x);
+    auto m = d.data["map"].toObject();
+    m["occupied_max"] = occupied;
+    m["free_min"] = free;
+    d.data["map"] = m;
+    d.exportMap(dir.filePath("thresholds.pgm"));
+    const auto yaml = YAML::LoadFile(dir.filePath("thresholds.yaml").toStdString());
+    const double occupiedThreshold = yaml["occupied_thresh"].as<double>();
+    const double freeThreshold = yaml["free_thresh"].as<double>();
+    QVERIFY(freeThreshold < occupiedThreshold);
+    for (int value = 0; value < 256; ++value) {
+      const double probability = (255. - value) / 255.;
+      QCOMPARE(probability > occupiedThreshold, value <= occupied);
+      QCOMPARE(probability < freeThreshold, value >= free);
+    }
+    Document loaded;
+    loaded.importMap(dir.filePath("thresholds.yaml"));
+    QCOMPARE(loaded.data["map"].toObject()["occupied_max"].toInt(), occupied);
+    QCOMPARE(loaded.data["map"].toObject()["free_min"].toInt(), free);
+  }
+  void pgmExportRejectsInvalidTargets() {
+    QTemporaryDir dir;
+    Document d;
+    QVERIFY_EXCEPTION_THROWN(d.exportMap(dir.filePath("map.png")), std::runtime_error);
+    QVERIFY(!QFileInfo::exists(dir.filePath("map.png")));
+    d.image = QImage();
+    QVERIFY_EXCEPTION_THROWN(d.exportMap(dir.filePath("empty.pgm")), std::runtime_error);
+    QVERIFY(!QFileInfo::exists(dir.filePath("empty.pgm")));
+    d = Document();
+    QVERIFY(QDir().mkpath(dir.filePath("blocked.yaml")));
+    QVERIFY_EXCEPTION_THROWN(d.exportMap(dir.filePath("blocked.pgm")), std::runtime_error);
+    QVERIFY(!QFileInfo::exists(dir.filePath("blocked.pgm")));
+  }
   void exportRejectsOffAxisEndpointsAndImportRejectsDifferentMap() {
     QTemporaryDir dir; Document d;
     auto g = newPassage(rectangle(), d.data);
@@ -92,6 +191,10 @@ private slots:
     QCOMPARE(d.data["map"].toObject()["yaw"].toDouble(), .4);
     QVERIFY(norm(d.pixelToWorld({0, 20}) - QPointF(-2, 3)) < 1e-9);
     QCOMPARE(d.image.constScanLine(0)[0], uchar(255));
+    d.exportMap(dir.filePath("normalized.pgm"));
+    Document normalized;
+    normalized.importMap(dir.filePath("normalized.yaml"));
+    QCOMPARE(normalized.image, d.image);
   }
   void drawRotateResizeAndManualEndpoints() {
     MainWindow w(fixture());
@@ -156,6 +259,11 @@ private slots:
     Document d;
     d.open(dir.filePath("wall.json"));
     QCOMPARE(d.image, w.doc.image);
+    w.doc.exportMap(dir.filePath("wall.pgm"));
+    Document exported;
+    exported.importMap(dir.filePath("wall.yaml"));
+    QCOMPARE(exported.image, w.doc.image);
+    QVERIFY(exported.image.constScanLine(pixel.y())[pixel.x()] < 10);
     w.doc.dirty = false;
   }
   void propertiesDirectionsAndUndo() {
@@ -352,3 +460,4 @@ private slots:
 };
 QTEST_MAIN(EditorTests)
 #include "editor_tests.moc"
+

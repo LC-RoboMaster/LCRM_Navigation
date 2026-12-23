@@ -37,6 +37,7 @@ public:
   void importMap(const QString &path);
   void newMap(int width, int height, double resolution);
   void save(const QString &path);
+  void exportMap(const QString &path) const;
   void exportPassages(const QString &path) const;
   void importPassages(const QString &path);
   QString writeSnapshot(const QString &directory) const;
@@ -58,3 +59,4 @@ struct ReplayState {
 ReplayState replayState(const QJsonObject &result, double s);
 QPointF positionAt(const QJsonObject &result, double s);
 } // namespace passage_editor
+
