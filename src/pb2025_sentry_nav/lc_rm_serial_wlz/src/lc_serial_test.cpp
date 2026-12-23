@@ -69,7 +69,7 @@ namespace lc_serial
         owned_ctx_ = std::make_unique<drivers::common::IoContext>(2);
         serial_driver_ = std::make_unique<drivers::serial_driver::SerialDriver>(*owned_ctx_);
         device_config_ = std::make_unique<drivers::serial_driver::SerialPortConfig>(
-            921600,
+            115200,
             drivers::serial_driver::FlowControl::NONE,
             drivers::serial_driver::Parity::NONE,
             drivers::serial_driver::StopBits::ONE
