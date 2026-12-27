@@ -359,8 +359,8 @@ controller_server:
       lookahead_dist: 2.0
       use_velocity_scaled_lookahead_dist: true
       lookahead_time: 1.0
-      min_lookahead_dist: 0.5
-      max_lookahead_dist: 1.0
+      min_lookahead_dist: 0.8
+      max_lookahead_dist: 0.8
       use_interpolation: false
       use_rotate_to_heading: false
       use_rotate_to_heading_treshold: 0.1
@@ -372,9 +372,9 @@ controller_server:
       v_linear_max: 10.0
       v_angular_min: -3.0
       v_angular_max: 3.0
-      curvature_min: 0.4                                # 低曲率阈值，低于此值不减速。
-      curvature_max: 0.7                                # 高曲率阈值，高于此值大幅减速。
-      reduction_ratio_at_high_curvature: 0.5            # 高曲率时的速度降低比例。 0.5 (即减速 50%)
+      curvature_min: 10000000.0                                # 低曲率阈值，低于此值不减速。
+      curvature_max: 10000000.0                                # 高曲率阈值，高于此值大幅减速。
+      reduction_ratio_at_high_curvature: 0.6            # 高曲率时的速度降低比例。 0.5 (即减速 50%)
       curvature_forward_dist: 0.7                       # 前向距离，用于曲率计算
       curvature_backward_dist: 0.3                      # 后向距离，用于曲率计算
       max_velocity_scaling_factor_rate: 0.9             # 速度缩放因子的最大变化率

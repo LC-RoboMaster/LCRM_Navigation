@@ -41,6 +41,53 @@ source install/setup.bash
 
 > 导航和地图保存脚本按当前仓库定位工作空间，并转发命令行参数。
 
+### 直接发送平滑路径（绕过规划器）
+
+`tools/send_smooth_path.py` 可以用路径点生成 Catmull-Rom 平滑路径，并直接发给
+`/red_standard_robot1/follow_path`（`nav2_msgs/action/FollowPath`），中间点不会停车：
+
+```bash
+/usr/bin/python3 tools/send_smooth_path.py \
+  --points-file tools/s_waypoints.yaml \
+  --map scans.yaml
+```
+
+常用选项：`--points "x,y; x,y; ..."` 直接给点；`--dry-run` 只生成和检查；
+`--map` 用静态地图检查机器人半径 + 余量；`--no-smooth` 不插值；`--save` 保存路径 YAML；
+`--namespace` 指定机器人命名空间。`tools/s_waypoints.yaml` 是当前 `scans` 地图
+（约 10m×8m、四个方块桩）的一组示例点，以约 1m 半径绕桩；请按实际地图原点/桩位置调整。
+
+注意：直接发送 path 绕过了规划器，适合配合 video 参数（local costmap 不加载静态墙）；
+普通参数的 local costmap 仍含静态墙，路径穿越手画墙时控制器可能判定碰撞。
+
+### 按桩顺序生成绕桩路径
+
+`tools/slalom_path.py` 用 RViz 的 Publish Point 依次点击桩子，按点击顺序生成绕桩平滑路径。
+起点默认取当前 `map` 系 TF 位姿（`gimbal_yaw_fake`，取不到时退回 `base_footprint`）：
+
+```bash
+# 预览：点击 4 个桩，起点=当前位姿，终点用 --goal 给出
+/usr/bin/python3 tools/slalom_path.py --listen --num-pillars 4 \
+  --goal 7.0,5.2 --map scans.yaml --dry-run
+
+# 依次点击起点、4 个桩、终点，预览
+/usr/bin/python3 tools/slalom_path.py --listen --num-pillars 4 \
+  --start-click --goal-click --map scans.yaml --dry-run
+
+# 点击 4 个桩，回车确认后实时发送
+/usr/bin/python3 tools/slalom_path.py --listen --num-pillars 4 \
+  --goal 7.0,5.2 --confirm --map scans.yaml
+
+# 不使用 RViz 点击，直接给坐标实时发送
+/usr/bin/python3 tools/slalom_path.py --start 0,0 --goal 7,5.2 \
+  --pillars "6,1; 0,2; 6,3; 0,4" --map scans.yaml
+```
+
+点的顺序就是机器人绕过桩子的先后顺序。`--side-mode auto`（默认）按桩在 start→goal 连线
+哪一侧就在哪一侧绕；`--side-mode alternate` 交替绕；`--sides RLRL` 可显式指定。
+`--pass-radius` 是路径中心线到桩心的距离（默认 1.0 m）。`--map` 建议用未画假墙的地图检查
+物理桩与场地边界；若用带手画墙的地图，路径穿越假墙会被判定为间隙不足。
+
 ### 建图产物与坐标系
 
 一次建图会产生三份数据，必须在**同一坐标系**下配套使用：
