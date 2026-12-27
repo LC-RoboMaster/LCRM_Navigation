@@ -416,7 +416,7 @@ local_costmap:
       track_unknown_space: false
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
-        inflation_radius: 0.7
+        inflation_radius: 0.01
         cost_scaling_factor: 4.0
       always_send_full_costmap: False
 
@@ -428,7 +428,7 @@ global_costmap:
       publish_frequency: 2.0
       global_frame: map
       robot_base_frame: gimbal_yaw_fake
-      robot_radius: 0.25
+      robot_radius: 0.01
       resolution: 0.05
       track_unknown_space: true
       # 考核模式：只用静态地图规划（含人工编辑的墙），不使用实时点云障碍。
@@ -440,7 +440,7 @@ global_costmap:
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
         cost_scaling_factor: 4.0
-        inflation_radius: 0.7
+        inflation_radius: 0.01
       always_send_full_costmap: False
 
 # The yaml_filename does not need to be specified since it going to be set by defaults in launch.

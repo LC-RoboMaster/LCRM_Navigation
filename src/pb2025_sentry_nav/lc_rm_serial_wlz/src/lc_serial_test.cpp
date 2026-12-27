@@ -17,7 +17,7 @@ namespace lc_serial
         last_gimbal_control_time_ = std::chrono::steady_clock::now();
 
         //参数
-        device_name_ = declare_parameter<std::string>("device_name", "/dev/ttyACM0");
+        device_name_ = declare_parameter<std::string>("device_name", "/dev/ttyUSB0");
         send_reverse_pitch_ = declare_parameter<bool>("send_reverse_pitch", false);
         send_reverse_yaw_ = declare_parameter<bool>("send_reverse_yaw", true);
         recv_reverse_pitch_ = declare_parameter<bool>("recv_reverse_pitch", false);
@@ -69,7 +69,7 @@ namespace lc_serial
         owned_ctx_ = std::make_unique<drivers::common::IoContext>(2);
         serial_driver_ = std::make_unique<drivers::serial_driver::SerialDriver>(*owned_ctx_);
         device_config_ = std::make_unique<drivers::serial_driver::SerialPortConfig>(
-            115200,
+            921600,
             drivers::serial_driver::FlowControl::NONE,
             drivers::serial_driver::Parity::NONE,
             drivers::serial_driver::StopBits::ONE
@@ -273,6 +273,8 @@ namespace lc_serial
         }
         gimbal_cmd_ = static_cast<uint16_t>(GimbalCmd::ENABLE);
         shoot_cmd_ = static_cast<uint16_t>(ShootCmd::OFF);
+        gimbal_fold_cmd_ = static_cast<uint16_t>(GimbalFlodCmd::GIMBAL_DOWN);
+        chassis_cmd_ = static_cast<uint16_t>(ChassisCmd::NO_FOLLOWING);
 
         //加锁拷贝数据
         TxData local_data;
