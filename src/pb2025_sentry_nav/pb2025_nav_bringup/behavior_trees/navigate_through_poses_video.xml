@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  RMUL 视频考核专用（多点目标）：一次规划整条路径，之后只跟踪路径。
+  不包含 RecoveryNode / 清代价地图 / 后退等恢复行为，也不在途中重规划。
+-->
+<root BTCPP_format="3" main_tree_to_execute="MainTree">
+  <BehaviorTree ID="MainTree">
+    <Sequence name="PlanOnceAndFollowThroughPoses">
+      <ComputePathThroughPoses goals="{goals}" path="{path}" planner_id="GridBased" />
+      <FollowPath path="{path}" controller_id="FollowPath" />
+    </Sequence>
+  </BehaviorTree>
+</root>
